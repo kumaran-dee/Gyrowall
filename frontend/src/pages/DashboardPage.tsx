@@ -6,47 +6,74 @@ import { Button } from '../components/ui/Button';
 import { api } from '../services/api';
 import { useAppStore } from '../store/useAppStore';
 import { useAuthStore } from '../store/useAuthStore';
-
-interface Project {
-  id: string;
-  name: string;
-  description?: string;
-  settings: any;
-  layers: any;
-  createdAt: string;
-}
+import { useProjectSync, LocalProject } from '../hooks/useProjectSync';
 
 export const DashboardPage: React.FC = () => {
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projects, setProjects] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const { setLayers, updateSettings, setProjectName, setProjectId } = useAppStore();
   const { isAuthenticated } = useAuthStore();
+  const { getLocalProjects, deleteProjectLocal } = useProjectSync();
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!isAuthenticated) {
-      navigate('/auth');
-      return;
-    }
-
-    const fetchProjects = async () => {
+    const fetchAllProjects = async () => {
+      setLoading(true);
+      setError(null);
+      
       try {
-        const response = await api.get('/projects');
-        setProjects(response.data.projects);
-      } catch (err: any) {
+        // Load local offline projects
+        const localProjects = await getLocalProjects();
+
+        // If authenticated, load cloud projects and merge
+        if (isAuthenticated) {
+          try {
+            const response = await api.get('/projects');
+            const cloudProjects = response.data.projects;
+
+            // Merge local and cloud, matching IDs to avoid duplicates
+            const merged = [...localProjects];
+            cloudProjects.forEach((cp: any) => {
+              const matchesLocal = merged.some((lp) => lp.id === cp.id);
+              if (!matchesLocal) {
+                merged.push({
+                  id: cp.id,
+                  name: cp.name,
+                  settings: cp.settings,
+                  layers: cp.layers,
+                  updatedAt: cp.updatedAt,
+                  synced: true,
+                });
+              }
+            });
+
+            // Sort by updatedAt descending
+            merged.sort(
+              (a, b) =>
+                new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+            );
+            setProjects(merged);
+          } catch (cloudErr) {
+            console.warn('Could not sync with cloud database. Displaying offline projects:', cloudErr);
+            setProjects(localProjects);
+          }
+        } else {
+          setProjects(localProjects);
+        }
+      } catch (err) {
         console.error(err);
-        setError('Failed to fetch projects.');
+        setError('Failed to fetch local projects.');
       } finally {
         setLoading(false);
       }
     };
 
-    fetchProjects();
-  }, [isAuthenticated, navigate]);
+    fetchAllProjects();
+  }, [isAuthenticated, getLocalProjects]);
 
-  const handleLoadProject = (project: Project) => {
+  const handleLoadProject = (project: any) => {
     setProjectId(project.id);
     setProjectName(project.name);
     setLayers(project.layers);
@@ -55,11 +82,11 @@ export const DashboardPage: React.FC = () => {
   };
 
   const handleDeleteProject = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation(); // Avoid triggering open project click
+    e.stopPropagation();
     if (!confirm('Are you sure you want to delete this project?')) return;
 
     try {
-      await api.delete(`/projects/${id}`);
+      await deleteProjectLocal(id);
       setProjects(projects.filter((p) => p.id !== id));
     } catch (err) {
       console.error(err);
@@ -73,7 +100,7 @@ export const DashboardPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="font-display font-bold text-3xl text-white">Your Dashboard</h1>
-            <p className="text-xs text-slate-400">Manage, edit, and export your 3D wallpapers.</p>
+            <p className="text-xs text-slate-400">Manage, edit, and sync your 3D wallpapers.</p>
           </div>
           <Button variant="neon" size="sm" onClick={() => navigate('/editor')}>
             Create New Wallpaper
@@ -144,11 +171,22 @@ export const DashboardPage: React.FC = () => {
                   </div>
 
                   <div className="space-y-1">
-                    <h3 className="font-bold text-slate-100 group-hover:text-brand-400 transition-colors">
-                      {project.name}
-                    </h3>
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-bold text-slate-100 group-hover:text-brand-400 transition-colors">
+                        {project.name}
+                      </h3>
+                      {project.id.startsWith('local_') ? (
+                        <span className="text-[9px] bg-slate-900 border border-amber-500/20 text-amber-400 px-2 py-0.5 rounded-full font-mono">
+                          Offline Only
+                        </span>
+                      ) : (
+                        <span className="text-[9px] bg-slate-900 border border-green-500/20 text-green-400 px-2 py-0.5 rounded-full font-mono">
+                          Synced
+                        </span>
+                      )}
+                    </div>
                     <p className="text-[10px] text-slate-500 font-mono">
-                      Updated {new Date(project.createdAt).toLocaleDateString()}
+                      Updated {new Date(project.updatedAt).toLocaleDateString()}
                     </p>
                   </div>
                 </div>

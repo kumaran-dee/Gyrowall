@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useMouseParallax } from './useMouseParallax';
-import { useGyroscope } from './useGyroscope';
+import { useSensors } from './useSensors';
 import { useAppStore } from '../store/useAppStore';
 
 export interface ParallaxCoordinates {
@@ -9,12 +8,11 @@ export interface ParallaxCoordinates {
   targetX: number;
   targetY: number;
   isMobile: boolean;
-  gyro: ReturnType<typeof useGyroscope>;
+  sensors: ReturnType<typeof useSensors>;
 }
 
 export const useParallaxEngine = (): ParallaxCoordinates => {
-  const mouse = useMouseParallax();
-  const gyro = useGyroscope();
+  const sensors = useSensors();
   const settings = useAppStore((state) => state.settings);
 
   const [coords, setCoords] = useState({ x: 0, y: 0 });
@@ -25,27 +23,22 @@ export const useParallaxEngine = (): ParallaxCoordinates => {
   const targetCoords = useRef({ x: 0, y: 0 });
   const animFrameId = useRef<number | null>(null);
 
-  // Detect mobile device
+  // Detect mobile device or platform
   useEffect(() => {
     const checkMobile = () => {
       const userAgent = navigator.userAgent || navigator.vendor || (window as any).opera;
-      const isMobileDevice = /android|ipad|iphone|ipod/i.test(userAgent);
+      const isMobileDevice = /android|ipad|iphone|ipod/i.test(userAgent) || sensors.isNative;
       setIsMobile(isMobileDevice);
     };
     checkMobile();
-  }, []);
+  }, [sensors.isNative]);
 
-  // Update targets based on device type
+  // Update targets based on sensor readings
   useEffect(() => {
-    if (isMobile && gyro.isSupported && gyro.permissionGranted) {
-      // Scale up gyro factor slightly for more dynamic responsiveness on mobile devices
-      targetCoords.current.x = gyro.x * 1.5;
-      targetCoords.current.y = gyro.y * 1.5;
-    } else {
-      targetCoords.current.x = mouse.x;
-      targetCoords.current.y = mouse.y;
-    }
-  }, [isMobile, mouse.x, mouse.y, gyro.x, gyro.y, gyro.permissionGranted, gyro.isSupported]);
+    // scale up by movement speed factor
+    targetCoords.current.x = sensors.x;
+    targetCoords.current.y = sensors.y;
+  }, [sensors.x, sensors.y]);
 
   // RequestAnimationFrame interpolation loop
   useEffect(() => {
@@ -82,6 +75,6 @@ export const useParallaxEngine = (): ParallaxCoordinates => {
     targetX: targetCoords.current.x,
     targetY: targetCoords.current.y,
     isMobile,
-    gyro,
+    sensors,
   };
 };

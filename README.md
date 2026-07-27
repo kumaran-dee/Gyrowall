@@ -1,85 +1,69 @@
-# Gyrowall 3D — 3D Photo Live Wallpaper Creator
+# GyroWall 3D — 3D Photo Live Wallpaper Creator (Android & Web)
 
-Gyrowall 3D is a premium, Apple-inspired full-stack web application that allows users to transform any flat 2D photograph (JPEG, PNG, WebP) into an interactive 3D live wallpaper. 
+GyroWall 3D is a premium, Apple-inspired full-stack application that transforms flat 2D photographs into immersive, responsive 3D parallax wallpapers. 
 
-By executing a client-side computer-vision analysis in the browser, Gyrowall automatically calculates a depth map and segments the image into separate depth planes (**Foreground**, **Midground**, and **Background**). It then renders them dynamically inside a WebGL/Three.js scene responding smoothly to desktop mouse movements or mobile gyroscope orientation changes.
+By executing a client-side depth analysis in the browser, GyroWall segment images into **Foreground**, **Midground**, and **Background** layers. It renders these layers dynamically inside a WebGL context responding to desktop mouse movements or mobile gyroscope orientation sensors.
+
+This project is packaged as an installable **Android Application** (via Capacitor) and a Progressive Web App (**PWA**), offering complete offline saving capabilities.
 
 ---
 
-## Technical Stack
+## Technical Stack & Architecture
 
 | Area | Technologies |
 |---|---|
 | **Frontend** | React 18, Vite 5, TypeScript, Tailwind CSS v4, Zustand, Framer Motion, Three.js, React Three Fiber (R3F) |
-| **Backend** | Node.js, Express.js, TypeScript, Prisma ORM, JWT, Sharp |
-| **Database** | PostgreSQL, Prisma Schema |
-| **Parallax Engine** | RequestAnimationFrame, LERP damping interpolation, DeviceOrientation API, 3D WebGL meshes |
+| **Mobile Native** | Capacitor 6, Android Native Wrapper, Capacitor Motion (Sensors), Capacitor Camera (Gallery) |
+| **Offline Cache** | Vite PWA Service Workers, Workbox runtime cache, Capacitor Preferences |
+| **Backend & DB** | Node.js, Express.js, TypeScript, Prisma ORM, JWT, Sharp, PostgreSQL database |
+| **CI/CD** | GitHub Actions APK Automatic Compiler |
 
 ---
 
 ## Key Features
 
-1. **AI-Driven Client-Side Saliency Separation**: Instantly maps depth contours and segments elements into three distinct depth layers.
-2. **GPU-Accelerated WebGL Parallax Engine**: Renders interactive 3D depth displacements.
-3. **Advanced Settings Sidebar**: Adjust depth speed, perspective limits, parallax physics (friction/damping), and focal blurs.
-4. **Offline HTML Package Export**: Downloads a single-file, offline-ready HTML package including baked base64 layers and interaction scripts. Run your wallpaper anywhere!
-5. **Project Clouds**: Secure registration, login, and project cloud synchronization.
+1. **AI-Driven Saliency Separation**: Instantly separates elements into 3 depth layers.
+2. **Capacitor Mobile Integration**: Direct native camera/gallery import dialogs and native accelerometer/gyroscope sensor tracking.
+3. **Offline-First Storage**: Saves designs locally to device memory if offline, with background cloud synchronization when connected.
+4. **Vite PWA Offline Support**: Fully installable on iOS, Android, and Desktop browsers.
+5. **Standalone HTML Package Export**: Downloads a single-file, offline HTML bundle with baked textures and interactive scripting.
+6. **Automatic APK Build Pipeline**: Continuous integration setup to build android packages automatically on pushes.
 
 ---
 
-## Installation & Setup
+## Folder Structure
 
-### Prerequisites
-- [Node.js](https://nodejs.org/) (v18 or higher)
-- [Docker](https://www.docker.com/) (Optional, for database setup)
-
-### 1. Database Setup
-If using Docker, start the pre-configured PostgreSQL container from the root directory:
-```bash
-docker-compose up -d
 ```
-This launches a Postgres instance on port `5432` with username `postgres`, password `postgres`, and database name `gyrowall`.
+Gyrowall/
+├── frontend/               # React client and mobile app wrapper
+│   ├── android/            # Capacitor native Android app directory
+│   ├── src/
+│   │   ├── components/     # UI forms, glass card sliders, canvas scenes
+│   │   ├── hooks/          # useSensors, useMedia, useProjectSync
+│   │   ├── pages/          # Landing, Editor, Dashboard, Auth screens
+│   │   └── services/       # Depth calculation, canvas segmenters, export tools
+│   ├── capacitor.config.ts # Capacitor configuration
+│   └── vite.config.ts      # Vite PWA builder
+├── backend/                # Express index server, upload API routes
+├── database/               # Prisma configuration schemas
+└── .github/workflows/
+    └── android-build.yml   # GitHub actions build script
+```
 
-### 2. Backend Configuration & Run
-1. Navigate to the backend directory:
-   ```bash
-   cd backend
-   ```
-2. Install dependencies (already completed in workspace):
-   ```bash
-   npm install
-   ```
-3. Generate database client and push the schema to the database:
-   ```bash
-   # Generates Prisma client
-   npm run db:generate
+---
 
-   # Applies migration schema to PostgreSQL database
-   npx prisma db push
-   ```
-4. Start the backend development server:
-   ```bash
-   npm run dev
-   ```
-The backend API starts running on `http://localhost:3001`.
+## Getting Started
 
-### 3. Frontend Configuration & Run
-1. Open a new terminal and navigate to the frontend directory:
-   ```bash
-   cd frontend
-   ```
-2. Start the Vite React development server:
-   ```bash
-   npm run dev
-   ```
-The frontend application starts running on `http://localhost:5173`. Open this URL in your web browser.
+### Manual Guides
+- **Installation & Setup**: Follow the general setup guidelines in [README.md](README.md).
+- **Sideloading & Hosting**: See [INSTALL.md](INSTALL.md) to run on Web or install on mobile.
+- **Compiling Android APK**: See [BUILD_APK.md](BUILD_APK.md) to create native builds locally.
 
 ---
 
 ## Standalone Wallpaper Export
-When you click **Live Wallpaper Package** in the Editor, Gyrowall downloads a single, offline HTML file containing:
+Click **Live Wallpaper Package** in the Editor to download a standalone HTML file containing:
 - Base64 embedded layer textures (no external image hosting needed).
 - Responsive full-screen CSS.
 - Normalized mouse/gyro interaction tracking scripts.
-
-You can set this standalone file as an interactive background using tools like Wallpaper Engine, Webpage wallpaper wrappers, or host it publicly.
+Use this file as an interactive background using desktop tools (e.g. Wallpaper Engine).

@@ -8,49 +8,40 @@ import {
   exportLiveWallpaperPackage,
   downloadLayerImage,
 } from '../../services/exportService';
-import { api } from '../../services/api';
+import { useProjectSync } from '../../hooks/useProjectSync';
 
 export const ExportPanel: React.FC = () => {
   const { projectName, settings, layers, projectId, setProjectId } = useAppStore();
   const { isAuthenticated } = useAuthStore();
-  const [cloudSaving, setCloudSaving] = useState(false);
+  const { saveProjectLocal } = useProjectSync();
+  const [saving, setSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
 
-  const handleCloudSave = async () => {
-    if (!isAuthenticated) {
-      setSaveStatus('Please log in to save projects to the cloud');
-      setTimeout(() => setSaveStatus(null), 3000);
-      return;
-    }
-
-    setCloudSaving(true);
-    setSaveStatus('Saving to cloud...');
+  const handleSave = async () => {
+    setSaving(true);
+    setSaveStatus('Saving wallpaper...');
 
     try {
-      if (projectId) {
-        // Update existing project
-        await api.put(`/projects/${projectId}`, {
-          name: projectName,
-          settings,
-          layers,
-        });
-        setSaveStatus('Project saved successfully!');
+      const project = await saveProjectLocal(projectName, settings, layers, projectId);
+      
+      // Update store project ID with whichever got allocated (local_ or database uuid)
+      setProjectId(project.id);
+      
+      if (isAuthenticated) {
+        if (project.synced) {
+          setSaveStatus('Saved locally and synced to cloud!');
+        } else {
+          setSaveStatus('Saved locally! Cloud sync pending connection.');
+        }
       } else {
-        // Create new project
-        const response = await api.post('/projects', {
-          name: projectName,
-          settings,
-          layers,
-        });
-        setProjectId(response.data.project.id);
-        setSaveStatus('Project created and saved!');
+        setSaveStatus('Saved locally (Offline Mode)!');
       }
     } catch (err: any) {
       console.error(err);
-      setSaveStatus(err.response?.data?.error || 'Failed to save project');
+      setSaveStatus('Failed to save project. Check local permissions.');
     } finally {
-      setCloudSaving(false);
-      setTimeout(() => setSaveStatus(null), 3000);
+      setSaving(false);
+      setTimeout(() => setSaveStatus(null), 4000);
     }
   };
 
@@ -94,13 +85,13 @@ export const ExportPanel: React.FC = () => {
           </span>
         </Button>
 
-        {/* Save to Cloud */}
+        {/* Save Local/Cloud */}
         <Button
           variant="primary"
           className="w-full flex items-center justify-center gap-2"
           disabled={!hasLayers}
-          isLoading={cloudSaving}
-          onClick={handleCloudSave}
+          isLoading={saving}
+          onClick={handleSave}
         >
           <svg
             className="w-4 h-4"
@@ -112,10 +103,10 @@ export const ExportPanel: React.FC = () => {
               strokeLinecap="round"
               strokeLinejoin="round"
               strokeWidth="2"
-              d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"
+              d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"
             />
           </svg>
-          <span>{projectId ? 'Update Cloud Project' : 'Save to Cloud'}</span>
+          <span>{projectId ? 'Update Project' : 'Save Project'}</span>
         </Button>
 
         {saveStatus && (

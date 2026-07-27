@@ -6,13 +6,44 @@ import { ParallaxScene } from '../components/parallax/ParallaxScene';
 import { SettingsPanel } from '../components/controls/SettingsPanel';
 import { ExportPanel } from '../components/export/ExportPanel';
 import { useParallaxEngine } from '../hooks/useParallaxEngine';
+import { useMedia } from '../hooks/useMedia';
 import { Button } from '../components/ui/Button';
+import { generateDepthMap } from '../services/depthEstimation';
+import { extractLayers } from '../services/segmentation';
 
 export const EditorPage: React.FC = () => {
-  const { layers, resetProject } = useAppStore();
+  const { layers, setOriginalImage, setLayers, resetProject } = useAppStore();
   const parallax = useParallaxEngine();
+  const media = useMedia();
 
   const hasLayers = layers.foreground && layers.midground && layers.background;
+
+  const handleCameraImport = async () => {
+    const result = await media.pickImage('prompt');
+    if (result.webPath && result.file) {
+      // Process picked image using similar pipeline as ImageProcessor
+      resetProject();
+      setOriginalImage(result.webPath);
+      
+      const originalImage = new Image();
+      originalImage.src = result.webPath;
+      originalImage.onload = async () => {
+        const depthMapUrl = await generateDepthMap(originalImage);
+        setLayers({ depthMap: depthMapUrl });
+
+        const depthImage = new Image();
+        depthImage.src = depthMapUrl;
+        depthImage.onload = async () => {
+          const extracted = await extractLayers(originalImage, depthImage);
+          setLayers({
+            foreground: extracted.foreground,
+            midground: extracted.midground,
+            background: extracted.background,
+          });
+        };
+      };
+    }
+  };
 
   return (
     <Layout>
@@ -39,8 +70,11 @@ export const EditorPage: React.FC = () => {
             <div className="h-full flex flex-col justify-center p-8 bg-slate-900/20 border border-dashed border-slate-800 rounded-2xl text-center space-y-4">
               <h3 className="text-sm font-semibold text-slate-300">Upload Image</h3>
               <p className="text-xs text-slate-500">
-                To start, upload a high-quality landscape or portrait photo.
+                To start, upload an image or import directly from camera/gallery.
               </p>
+              <Button variant="neon" size="sm" className="w-full" onClick={handleCameraImport}>
+                Import from device
+              </Button>
             </div>
           )}
         </div>
@@ -50,12 +84,12 @@ export const EditorPage: React.FC = () => {
           {hasLayers ? (
             <div className="flex-1 relative flex flex-col min-h-0">
               <div className="absolute top-4 left-4 z-10 flex gap-2">
-                <span className="bg-slate-950/80 backdrop-blur-md border border-white/10 px-3 py-1 rounded-full text-[10px] font-medium text-cyan-400">
+                <span className="bg-slate-950/80 backdrop-blur-md border border-white/10 px-3 py-1 rounded-full text-[10px] font-medium text-cyan-400 animate-pulse">
                   3D Engine Live
                 </span>
                 {parallax.isMobile && (
                   <span className="bg-slate-950/80 backdrop-blur-md border border-white/10 px-3 py-1 rounded-full text-[10px] font-medium text-purple-400">
-                    Gyro Enabled
+                    Gyro Active
                   </span>
                 )}
               </div>
@@ -66,13 +100,13 @@ export const EditorPage: React.FC = () => {
               </div>
 
               {/* Device Permission Call for mobile device gyro */}
-              {parallax.isMobile && !parallax.gyro.permissionGranted && (
+              {parallax.isMobile && !parallax.sensors.permissionGranted && (
                 <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center space-y-4 z-20">
                   <h3 className="text-lg font-bold text-white">Device Orientation Access</h3>
                   <p className="text-xs text-slate-400 max-w-xs">
                     Please approve motion access to render active live wallpapers via device tilt angles.
                   </p>
-                  <Button variant="neon" onClick={parallax.gyro.requestPermission}>
+                  <Button variant="neon" onClick={parallax.sensors.requestPermission}>
                     Grant Access
                   </Button>
                 </div>
@@ -81,7 +115,7 @@ export const EditorPage: React.FC = () => {
           ) : (
             <div className="flex-1 flex items-center justify-center p-6">
               <div className="w-full max-w-lg">
-                <ImageProcessor />
+                <ImageProcessor onSuccess={() => {}} />
               </div>
             </div>
           )}
